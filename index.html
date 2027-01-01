@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="매일의 문학" />
+  <meta name="theme-color" content="#f7f3eb" />
+  <title>매일의 세계 문학</title>
+  <style>
+    :root { --bg: #f7f3eb; --card: #fffdf9; --ink: #2c241e; --sub: #6e6259; --accent: #8c5a3c; --line: #e5dccd; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; background: var(--bg); color: var(--ink); line-height: 1.65; }
+    header { position: sticky; top: 0; z-index: 10; background: rgba(247,243,235,0.95); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
+    header h1 { margin: 0; font-size: 18px; color: var(--accent); }
+    select { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 14px; max-width: 60%; }
+    main { max-width: 720px; margin: 0 auto; padding: 16px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 14px; box-shadow: 0 2px 8px rgba(44,36,30,0.04); }
+    .meta { font-size: 12px; color: var(--sub); margin-bottom: 4px; }
+    h2 { margin: 0 0 6px; font-size: 22px; }
+    h3 { margin: 0 0 10px; font-size: 15px; color: var(--accent); border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+    p, li { font-size: 14.5px; margin: 6px 0; }
+    ul { padding-left: 18px; margin: 0; }
+    svg { width: 100%; height: 290px; background: #faf6ee; border-radius: 10px; border: 1px solid var(--line); }
+    .node { cursor: pointer; }
+    .char-info { margin-top: 10px; padding: 10px 12px; background: #f3ece0; border-radius: 8px; font-size: 13.5px; min-height: 44px; }
+    blockquote { margin: 10px 0; padding: 10px 14px; border-left: 3px solid var(--accent); background: #faf6ee; border-radius: 0 8px 8px 0; font-style: italic; }
+    .q-note { font-style: normal; font-size: 13px; color: var(--sub); margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>📚 매일의 문학</h1>
+    <select id="bookSelect"></select>
+  </header>
+  <main id="content">불러오는 중...</main>
+
+  <script>
+    let books = [];
+    async function load() {
+      const res = await fetch('./books.json?t=' + Date.now());
+      books = await res.json();
+      const sel = document.getElementById('bookSelect');
+      sel.innerHTML = books.map((b, i) => `<option value="${i}">${b.date} · ${b.title}</option>`).join('');
+      sel.onchange = () => render(Number(sel.value));
+      render(0);
+    }
+
+    function render(idx) {
+      const b = books[idx];
+      const el = document.getElementById('content');
+      el.innerHTML = `
+        <div class="card">
+          <div class="meta">${b.date}</div>
+          <h2>${b.title}</h2>
+          <div style="color:var(--sub);font-weight:600;">${b.author}</div>
+        </div>
+        <div class="card">
+          <h3>작가 소개 및 시대상</h3>
+          <p><strong>작가:</strong> ${b.authorBio}</p>
+          <p><strong>시대상:</strong> ${b.historicalContext}</p>
+        </div>
+        <div class="card">
+          <h3>줄거리 및 인물 관계도</h3>
+          <p>${b.summary}</p>
+          <svg id="graph" viewBox="0 0 400 290"></svg>
+          <div class="char-info" id="charInfo">인물 원을 터치하면 상세 설명이 표시됩니다.</div>
+        </div>
+        <div class="card">
+          <h3>비슷한 작품 및 소설 기법</h3>
+          <ul>${b.similarWorks.map(x => `<li>${x}</li>`).join('')}</ul>
+          <hr style="border:none;border-top:1px dashed var(--line);margin:12px 0;">
+          <ul>${b.techniques.map(x => `<li>${x}</li>`).join('')}</ul>
+        </div>
+        <div class="card">
+          <h3>작품 속 대표 명언</h3>
+          ${b.quotes.map(q => `<blockquote>“${q.text}”<div class="q-note">${q.note}</div></blockquote>`).join('')}
+        </div>
+      `;
+      drawGraph(b.characters, b.relations);
+    }
+
+    function drawGraph(chars, rels) {
+      const svg = document.getElementById('graph');
+      const cx = 200, cy = 145, r = 100;
+      const pos = {};
+      chars.forEach((c, i) => {
+        const angle = (Math.PI * 2 * i) / chars.length - Math.PI / 2;
+        pos[c.id] = { x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) };
+      });
+      let html = '';
+      rels.forEach(rel => {
+        const a = pos[rel.from], b = pos[rel.to];
+        if (!a || !b) return;
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        html += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#b8a99a" stroke-width="1.5"/>`;
+        html += `<rect x="${mx-26}" y="${my-9}" width="52" height="16" rx="4" fill="#fffdf9" opacity="0.9"/>`;
+        html += `<text x="${mx}" y="${my+3}" text-anchor="middle" font-size="9.5" fill="#6e6259">${rel.label}</text>`;
+      });
+      chars.forEach(c => {
+        const p = pos[c.id];
+        html += `<g class="node" data-id="${c.id}">
+          <circle cx="${p.x}" cy="${p.y}" r="26" fill="#fffdf9" stroke="#8c5a3c" stroke-width="2"/>
+          <text x="${p.x}" y="${p.y+3}" text-anchor="middle" font-size="10.5" font-weight="600" fill="#2c241e">${c.name.slice(0,5)}</text>
+        </g>`;
+      });
+      svg.innerHTML = html;
+      svg.querySelectorAll('.node').forEach(g => {
+        g.onclick = () => {
+          const c = chars.find(x => x.id === g.dataset.id);
+          document.getElementById('charInfo').innerHTML = `<strong>${c.name}</strong> (${c.role}) — ${c.desc}`;
+        };
+      });
+    }
+    load();
+  </script>
+</body>
+</html>
